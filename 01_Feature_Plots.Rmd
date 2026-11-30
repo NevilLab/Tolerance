@@ -1,0 +1,68 @@
+
+This code creates feature plots of Tcell markers.
+
+Load packages.
+```{r message=FALSE}
+library(Seurat)
+library(dplyr)
+library(patchwork)
+library(ggplot2)
+library(ggpubr)
+```
+
+Load data [object is kept in the directory]
+```{r}
+Tcell.data <- readRDS('Tcell.data.rds')
+```
+
+Refined Feature plot function:
+
+```{r}
+refined_featureplot <- function(seuratobj, genename, def_assay, ptsize) {
+DefaultAssay(seuratobj) <- def_assay
+expression_val <- FetchData(object = seuratobj, vars = genename)
+
+expression_val[expression_val[,1] == 0,] <- NA 
+seuratobj[[paste0(genename, "ref_plot")]] <- expression_val
+
+temp_plot <- FeaturePlot(seuratobj, features = paste0(genename, "ref_plot"), 
+            cols = c("lightgrey", "blue"), combine = FALSE)
+
+temp_plot_shuffle <- temp_plot[[1]]
+
+dframe <- temp_plot_shuffle$data
+
+dframe_na <- dframe[is.na(dframe[[paste0(genename, "ref_plot")]]) == TRUE,]
+dframe_real <- dframe[is.na(dframe[[paste0(genename, "ref_plot")]]) == FALSE,]
+dframe_real[[paste0(genename, "ref_plot")]] <- as.numeric(dframe_real[[paste0(genename, "ref_plot")]])
+dframe_real <- dframe_real[order(dframe_real[[paste0(genename, "ref_plot")]]),]
+#dframe_real$orderrank <- rank(dframe_real[[paste0(genename, "ref_plot")]],ties.method="first")
+
+build_custom <- ggplot(NULL, aes(x, y)) +
+  geom_point(data = dframe_na, aes(umap_1, umap_2), color = "gray75", size = ptsize/2) +
+  geom_point(data = dframe_real, aes(umap_1, umap_2, color = .data[[paste0(genename, "ref_plot")]]), size = ptsize) +
+  scale_color_gradientn(colours = c("black","red","yellow")) +
+  theme_bw() +
+  theme(line = element_blank(),
+        text = element_blank(),
+        title = element_blank())
+
+return(build_custom)
+}
+```
+
+call the function:
+```{r}
+
+vivo_Tcell.data <- subset(Tcell.data, subset = location == "vivo")
+vivo_Tcell.data@assays$RNA <- NormalizeData(vivo_Tcell.data@assays$RNA)
+
+plot1 <- refined_featureplot(vivo_Tcell.data, "Pdcd1", "RNA", 1.5)
+plot2 <- refined_featureplot(vivo_Tcell.data, "Lag3", "RNA", 1.5)
+plot3 <- refined_featureplot(vivo_Tcell.data, "Tigit", "RNA", 1.5)
+plot4 <- refined_featureplot(vivo_Tcell.data, "Izumo1r", "RNA", 1.5)
+plot5 <- refined_featureplot(vivo_Tcell.data, "Ctla4", "RNA", 1.5)
+plot6 <- refined_featureplot(vivo_Tcell.data, "Cd38", "RNA", 1.5)
+
+plot_out1 <- ggarrange(plot1, plot2, plot3, plot4, plot5, plot6, nrow = 3, ncol = 2)
+```
