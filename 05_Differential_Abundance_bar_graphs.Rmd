@@ -1,0 +1,199 @@
+---
+title: "Differential_Abundance"
+output: html_document
+date: "2025-07-28"
+
+This code creates bar graphs showing differential abundanc of the treatment types by cluster
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Open libraries,
+Set the directory,
+Load the data
+
+```{r}
+library(Seurat)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(ggdendro)
+library(patchwork)
+setwd('C:/Users/NLab/Documents/Michelle_Radov/RNA_Project')
+Tcell.data <- readRDS('/Users/NLab/Documents/Michelle_Radov/RNA_Project/Cell_Data/Tcell.data.rds')
+Tcell.data@assays$RNA <- NormalizeData(Tcell.data@assays$RNA)
+
+
+setwd('C:/Users/NLab/Documents/Michelle_Radov/RNA_Project')
+acute_vivo_Tcell.data <- readRDS('/Users/NLab/Documents/Michelle_Radov/RNA_Project/Cell_Data/acute_vivo_Tcell.data.rds')
+acute_vivo_Tcell.data@assays$RNA <- NormalizeData(acute_vivo_Tcell.data@assays$RNA)
+chronic_vivo_Tcell.data <- readRDS('/Users/NLab/Documents/Michelle_Radov/RNA_Project/Cell_Data/chronic_vivo_Tcell.data.rds')
+chronic_vivo_Tcell.data@assays$RNA <- NormalizeData(chronic_vivo_Tcell.data@assays$RNA)
+```
+
+Make a bar graph of cluster vs numbers of chronic/acute
+
+```{r}
+cluster_condition_counts <- Tcell.data@meta.data[!(Tcell.data@meta.data$duration_location_timePoint %in% 
+                                        c("naïve_vivo_na", "chronic_vitro_na", "acute_vitro_na")), ]
+
+cluster_condition_counts <- summarise(group_by(cluster_condition_counts, seurat_clusters, duration_location_timePoint), cell_count = n())
+
+ggplot(cluster_condition_counts, aes(x = as.factor(seurat_clusters), y = cell_count, fill = duration_location_timePoint)) +
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Cell Counts per Cluster by Condition", x = "Cluster", y = "Number of Cells", fill = "Duration") +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),                     # remove all grid lines
+    axis.line = element_line(color = "black", size = 1),  # thick black axis lines
+    axis.ticks = element_line(color = "black", size = 0.8), # axis ticks
+  ) + 
+  scale_fill_manual(values = c("acute_vivo_d6" = "#a865ff", "acute_vivo_d15" = "#42007e", "chronic_vivo_d6" = "#fe78ac", "chronic_vivo_d15" =   "#fe0866")) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Make a bar graph of cluster vs percents of chronic/acute
+
+```{r}
+wanted_cells <- rownames(Tcell.data@meta.data)[
+  !(Tcell.data@meta.data$duration_location_timePoint %in% 
+      c("naïve_vivo_na", "chronic_vitro_na", "acute_vitro_na"))]
+acute_chronic_Tcell.data <- subset(Tcell.data, cells = wanted_cells)
+
+cluster_totals <- summarise(group_by(acute_chronic_Tcell.data@meta.data, seurat_clusters), total_cells = n())
+cluster_condition_counts <- left_join(cluster_condition_counts, cluster_totals, by = "seurat_clusters")
+
+# Calculate the percentage of cells in each duration within each cluster
+cluster_condition_counts <- ungroup(cluster_condition_counts)
+cluster_condition_counts <- mutate(cluster_condition_counts, percentage = (cluster_condition_counts$cell_count/cluster_condition_counts$total_cells) * 100)
+
+ggplot(cluster_condition_counts, aes(x = as.factor(seurat_clusters), y = percentage, fill = duration_location_timePoint)) +
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Percentage of Acute vs Chronic Cells per Cluster", x = "Cluster", y = "Percentage of Cells", fill = "Duration") +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),                     # remove all grid lines
+    axis.line = element_line(color = "black", size = 1),  # thick black axis lines
+    axis.ticks = element_line(color = "black", size = 0.8), # axis ticks
+  ) + 
+  scale_fill_manual(values = c("acute_vivo_d6" = "#a865ff", "acute_vivo_d15" = "#42007e", "chronic_vivo_d6" = "#fe78ac", "chronic_vivo_d15" =   "#fe0866")) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Make a graph comparing the percentages of each cell type in each cluster by day
+
+```{r}
+# Extract metadata
+tcell_metadata <- Tcell.data@meta.data
+
+# Filter only acute and chronic in vivo cells
+acute_chronic_vivo <- tcell_metadata[tcell_metadata$duration_location_timePoint %in% c("acute_vivo_d6", "acute_vivo_d15", "chronic_vivo_d6", "chronic_vivo_d15"), ]
+
+# Group by cluster and condition (d6 or d15), count cells
+grouped <- group_by(acute_chronic_vivo, seurat_clusters, duration_location_timePoint)
+counts <- summarise(grouped, cell_count = n())
+
+# Set factor levels for ordering
+counts$duration_location_timePoint <- factor(counts$duration_location_timePoint,
+                                                   levels = c("acute_vivo_d6", "acute_vivo_d15", "chronic_vivo_d6", "chronic_vivo_d15"))
+
+# Get total cells per condition (acute d6, acute d15, chroinc d6, chronic d15 separately)
+total_acute_d6 <- sum(counts$cell_count[counts$duration_location_timePoint == "acute_vivo_d6"])
+total_acute_d15 <- sum(counts$cell_count[counts$duration_location_timePoint == "acute_vivo_d15"])
+total_chronic_d6 <- sum(counts$cell_count[counts$duration_location_timePoint == "chronic_vivo_d6"])
+total_chronic_d15 <- sum(counts$cell_count[counts$duration_location_timePoint == "chronic_vivo_d15"])
+
+# Calculate percentage of total d6 or d15 cells per cluster
+counts$percentage <- NA
+counts$percentage[counts$duration_location_timePoint == "acute_vivo_d6"] <- 
+  counts$cell_count[counts$duration_location_timePoint == "acute_vivo_d6"] / total_acute_d6 * 100
+
+counts$percentage[counts$duration_location_timePoint == "acute_vivo_d15"] <- 
+  counts$cell_count[counts$duration_location_timePoint == "acute_vivo_d15"] / total_acute_d15 * 100
+
+counts$percentage[counts$duration_location_timePoint == "chronic_vivo_d6"] <- 
+  counts$cell_count[counts$duration_location_timePoint == "chronic_vivo_d6"] / total_chronic_d6 * 100
+
+counts$percentage[counts$duration_location_timePoint == "chronic_vivo_d15"] <- 
+  counts$cell_count[counts$duration_location_timePoint == "chronic_vivo_d15"] / total_chronic_d15 * 100
+
+# add zero bars for spacing
+counts <- counts %>%
+  ungroup() %>%
+  complete(
+    seurat_clusters,
+    duration_location_timePoint,
+    fill = list(cell_count = 0, percentage = 0)
+  )
+
+# Plot grouped bar chart with two bars per cluster
+ggplot(counts, aes(x = as.factor(seurat_clusters), y = percentage, fill = duration_location_timePoint)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +
+  labs(title = "Percentage of Each Type of Cell per Cluster",
+       x = "Cluster", y = "Percentage of Cells", fill = "Condition") +
+  scale_fill_manual(values = c("acute_vivo_d6" = "#a865ff", "acute_vivo_d15" = "#42007e", "chronic_vivo_d6" = "#fe78ac", "chronic_vivo_d15" 
+                               = "#fe0866")) +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),                     # remove all grid lines
+    axis.line = element_line(color = "black", size = 1),  # thick black axis lines
+    axis.ticks = element_line(color = "black", size = 0.8), # axis ticks
+  ) + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Make the graph above with percentages of the percentages (stacked bar plot)
+
+```{r}
+counts_cluster_norm <- counts %>%
+  group_by(seurat_clusters) %>%
+  mutate(
+    cluster_total_percentage = sum(percentage),
+    cluster_normalized_percentage = percentage / cluster_total_percentage * 100
+  ) %>%
+  ungroup()
+
+ggplot(counts_cluster_norm,
+       aes(x = as.factor(seurat_clusters),
+           y = cluster_normalized_percentage,
+           fill = duration_location_timePoint)) +
+  geom_bar(
+    stat = "identity",
+    width = 0.7
+  ) +
+  labs(
+    title = "Condition Composition Within Each Cluster",
+    x = "Cluster",
+    y = "Percentage of Cluster Representation",
+    fill = "Condition"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "acute_vivo_d6" = "#a865ff",
+      "acute_vivo_d15" = "#42007e",
+      "chronic_vivo_d6" = "#fe78ac",
+      "chronic_vivo_d15" = "#fe0866"
+    ),
+    breaks = c(
+      "acute_vivo_d6",
+      "acute_vivo_d15",
+      "chronic_vivo_d6",
+      "chronic_vivo_d15"
+    ),
+    drop = FALSE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),
+    axis.line = element_line(color = "black", size = 1),
+    axis.ticks = element_line(color = "black", size = 0.8),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+

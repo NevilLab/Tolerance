@@ -1,0 +1,413 @@
+---
+title: "Differential_Expression_Naive"
+output: html_document
+date: "2025-07-09"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Open libraries,
+Set the directory,
+Load the data
+
+```{r}
+library(Seurat)
+library(DESeq2)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(ggdendro)
+library(patchwork)
+library(apeglm)
+library(ggrepel)
+library(tibble)
+library(openxlsx)
+setwd('C:/Users/NLab/Documents/Michelle_Radov/RNA_Project')
+Tcell.data <- readRDS('/Users/NLab/Documents/Michelle_Radov/RNA_Project/Cell_Data/Tcell.data.rds')
+Tcell.data@assays$RNA <- NormalizeData(Tcell.data@assays$RNA)
+```
+
+DE analysis: naive d6 vs acute d6
+```{r}
+# Get all clusters from acute_vivo_d6
+acute_cells <- subset(Tcell.data, subset = duration_location_timePoint == "acute_vivo_d6")
+acute_clusters <- unique(acute_cells$seurat_clusters)
+
+# Initialize results list
+de_results_a6 <- list()
+
+# Loop through each acute cluster
+for (cluster in acute_clusters) {
+  
+  # Create comparison group vector
+  comparison_group <- rep(NA, ncol(Tcell.data))
+  names(comparison_group) <- colnames(Tcell.data)
+
+  # Assign values
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "naïve_vivo_na"
+  ] <- "naive"
+  
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "acute_vivo_d6" &
+    Tcell.data$seurat_clusters == cluster
+  ] <- paste0("acute_cluster_", cluster)
+  
+  # Add to metadata
+  Tcell.data@meta.data$comparison_group <- comparison_group
+
+  # Select only cells with valid comparison group
+  selected_cells <- rownames(Tcell.data@meta.data)[
+    !is.na(Tcell.data@meta.data$comparison_group)]
+  
+  # Subset object directly using cell names
+  subset_obj <- subset(Tcell.data, cells = selected_cells)
+
+  # Set identity class
+  Idents(subset_obj) <- "comparison_group"
+
+  # Check if group has >= 30 cells
+  if (sum(Idents(subset_obj) == paste0("acute_cluster_", cluster)) < 30) {
+    message("Skipping cluster ", cluster, ": fewer than 30 cells.")
+    next
+  }
+  
+  # Run DE
+  markers <- FindMarkers(
+    subset_obj,
+    ident.1 = paste0("acute_cluster_", cluster),
+    ident.2 = "naive",
+    logfc.threshold = 0.25,
+    min.pct = 0.1
+  )
+
+  # Save results
+  de_results_a6[[paste0("acute_cluster_", cluster)]] <- markers
+}
+
+# Clean up
+Tcell.data@meta.data$comparison_group <- NULL
+
+# Make a dataframe with just the significant genes
+filtered_results_a6 <- lapply(de_results_a6, function(df) {
+  df[abs(df$avg_log2FC) > log2(2) & df$p_val_adj < 0.0001, ]
+})
+```
+
+DE analysis: naive d6 vs acute d15
+```{r}
+# Get all clusters from acute_vivo_d6
+acute_cells <- subset(Tcell.data, subset = duration_location_timePoint == "acute_vivo_d15")
+acute_clusters <- unique(acute_cells$seurat_clusters)
+
+# Initialize results list
+de_results_a15 <- list()
+
+# Loop through each acute cluster
+for (cluster in acute_clusters) {
+  
+  # Create comparison group vector
+  comparison_group <- rep(NA, ncol(Tcell.data))
+  names(comparison_group) <- colnames(Tcell.data)
+
+  # Assign values
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "naïve_vivo_na"
+  ] <- "naive"
+  
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "acute_vivo_d15" &
+    Tcell.data$seurat_clusters == cluster
+  ] <- paste0("acute_cluster_", cluster)
+  
+  # Add to metadata
+  Tcell.data@meta.data$comparison_group <- comparison_group
+
+  # Select only cells with valid comparison group
+  selected_cells <- rownames(Tcell.data@meta.data)[
+    !is.na(Tcell.data@meta.data$comparison_group)]
+  
+  # Subset object directly using cell names
+  subset_obj <- subset(Tcell.data, cells = selected_cells)
+
+  # Set identity class
+  Idents(subset_obj) <- "comparison_group"
+
+  # Check if group has >= 30 cells
+  if (sum(Idents(subset_obj) == paste0("acute_cluster_", cluster)) < 30) {
+    message("Skipping cluster ", cluster, ": fewer than 30 cells.")
+    next
+  }
+  
+  # Run DE
+  markers <- FindMarkers(
+    subset_obj,
+    ident.1 = paste0("acute_cluster_", cluster),
+    ident.2 = "naive",
+    logfc.threshold = 0.25,
+    min.pct = 0.1
+  )
+
+  # Save results
+  de_results_a15[[paste0("acute_cluster_", cluster)]] <- markers
+}
+
+# Clean up
+Tcell.data@meta.data$comparison_group <- NULL
+
+# Make a dataframe with just the significant genes
+filtered_results_a15 <- lapply(de_results_a15, function(df) {
+  df[abs(df$avg_log2FC) > log2(2) & df$p_val_adj < 0.0001, ]
+})
+```
+
+DE analysis: naive d6 vs chronic d6
+```{r}
+# Get all clusters from acute_vivo_d6
+acute_cells <- subset(Tcell.data, subset = duration_location_timePoint == "chronic_vivo_d6")
+acute_clusters <- unique(acute_cells$seurat_clusters)
+
+# Initialize results list
+de_results_c6 <- list()
+
+# Loop through each acute cluster
+for (cluster in acute_clusters) {
+  
+  # Create comparison group vector
+  comparison_group <- rep(NA, ncol(Tcell.data))
+  names(comparison_group) <- colnames(Tcell.data)
+
+  # Assign values
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "naïve_vivo_na"
+  ] <- "naive"
+  
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "chronic_vivo_d6" &
+    Tcell.data$seurat_clusters == cluster
+  ] <- paste0("chronic_cluster_", cluster)
+  
+  # Add to metadata
+  Tcell.data@meta.data$comparison_group <- comparison_group
+
+  # Select only cells with valid comparison group
+  selected_cells <- rownames(Tcell.data@meta.data)[
+    !is.na(Tcell.data@meta.data$comparison_group)]
+  
+  # Subset object directly using cell names
+  subset_obj <- subset(Tcell.data, cells = selected_cells)
+
+  # Set identity class
+  Idents(subset_obj) <- "comparison_group"
+
+  # Check if group has >= 30 cells
+  if (sum(Idents(subset_obj) == paste0("chronic_cluster_", cluster)) < 30) {
+    message("Skipping cluster ", cluster, ": fewer than 30 cells.")
+    next
+  }
+  
+  # Run DE
+  markers <- FindMarkers(
+    subset_obj,
+    ident.1 = paste0("chronic_cluster_", cluster),
+    ident.2 = "naive",
+    logfc.threshold = 0.25,
+    min.pct = 0.1
+  )
+
+  # Save results
+  de_results_c6[[paste0("chronic_cluster_", cluster)]] <- markers
+}
+
+# Clean up
+Tcell.data@meta.data$comparison_group <- NULL
+
+# Make a dataframe with just the significant genes
+filtered_results_c6 <- lapply(de_results_c6, function(df) {
+  df[abs(df$avg_log2FC) > log2(2) & df$p_val_adj < 0.0001, ]
+})
+```
+
+DE analysis: naive d6 vs chronic d15
+```{r}
+# Get all clusters from acute_vivo_d6
+acute_cells <- subset(Tcell.data, subset = duration_location_timePoint == "chronic_vivo_d15")
+acute_clusters <- unique(acute_cells$seurat_clusters)
+
+# Initialize results list
+de_results_c15 <- list()
+
+# Loop through each acute cluster
+for (cluster in acute_clusters) {
+  
+  # Create comparison group vector
+  comparison_group <- rep(NA, ncol(Tcell.data))
+  names(comparison_group) <- colnames(Tcell.data)
+
+  # Assign values
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "naïve_vivo_na"
+  ] <- "naive"
+  
+  comparison_group[
+    Tcell.data$duration_location_timePoint == "chronic_vivo_d15" &
+    Tcell.data$seurat_clusters == cluster
+  ] <- paste0("chronic_cluster_", cluster)
+  
+  # Add to metadata
+  Tcell.data@meta.data$comparison_group <- comparison_group
+
+  # Select only cells with valid comparison group
+  selected_cells <- rownames(Tcell.data@meta.data)[
+    !is.na(Tcell.data@meta.data$comparison_group)]
+  
+  # Subset object directly using cell names
+  subset_obj <- subset(Tcell.data, cells = selected_cells)
+
+  # Set identity class
+  Idents(subset_obj) <- "comparison_group"
+
+  # Check if group has >= 30 cells
+  if (sum(Idents(subset_obj) == paste0("chronic_cluster_", cluster)) < 30) {
+    message("Skipping cluster ", cluster, ": fewer than 30 cells.")
+    next
+  }
+  
+  # Run DE
+  markers <- FindMarkers(
+    subset_obj,
+    ident.1 = paste0("chronic_cluster_", cluster),
+    ident.2 = "naive",
+    logfc.threshold = 0.25,
+    min.pct = 0.1
+  )
+
+  # Save results
+  de_results_c15[[paste0("chronic_cluster_", cluster)]] <- markers
+}
+
+# Clean up
+Tcell.data@meta.data$comparison_group <- NULL
+
+# Make a dataframe with just the significant genes
+filtered_results_c15 <- lapply(de_results_c15, function(df) {
+  df[abs(df$avg_log2FC) > log2(2) & df$p_val_adj < 0.0001, ]
+})
+```
+
+Make a function to processes one filtered DE list
+```{r}
+summarize_de_results <- function(de_list, comparison_label) {
+  bind_rows(lapply(names(de_list), function(cluster_name) {
+    df <- de_list[[cluster_name]]
+    if (is.null(df) || nrow(df) == 0) return(NULL)
+    
+    # Upregulated
+    up <- df %>% filter(avg_log2FC > 0)
+    down <- df %>% filter(avg_log2FC < 0)
+    
+    tibble(
+      cluster = cluster_name,
+      comparison = comparison_label,
+      direction = c("up", "down"),
+      count = c(nrow(up), nrow(down)),
+      avg_log2FC = c(ifelse(nrow(up) > 0, mean(up$avg_log2FC), NA),
+                     ifelse(nrow(down) > 0, mean(down$avg_log2FC), NA))
+    )
+  }))
+}
+```
+
+Apply it to filtered_results:
+```{r}
+waffle_df <- bind_rows(
+  summarize_de_results(filtered_results_a6, "a6"),
+  summarize_de_results(filtered_results_a15, "a15"),
+  summarize_de_results(filtered_results_c6, "c6"),
+  summarize_de_results(filtered_results_c15, "c15")
+)
+```
+
+Define fixed X and Y positions (hard-coded to match numerical row and column order)
+```{r}
+waffle_df <- waffle_df %>%
+  mutate(
+    Ycoor = case_when(
+      comparison == "a6" & direction == "up"   ~ 7,
+      comparison == "a6" & direction == "down" ~ 6,
+      comparison == "a15" & direction == "up"   ~ 4,
+      comparison == "a15" & direction == "down" ~ 3,
+      comparison == "c6" & direction == "up"   ~ 1,
+      comparison == "c6" & direction == "down" ~ 0,
+      comparison == "c15" & direction == "up"   ~ -2,
+      comparison == "c15" & direction == "down" ~ -3
+    ),
+    Xcoor = as.numeric(gsub(".*_(\\d+)$", "\\1", cluster)) + 1  # extract cluster number
+  )
+```
+
+Plot
+```{r}
+naive_wp <- ggplot(waffle_df, aes(Xcoor, Ycoor, size = count)) +
+  geom_vline(xintercept = ((0:18) + 0.5)) +
+  geom_hline(yintercept = c(3.5, 0.5, -2.5, 6.5)) +
+  geom_hline(yintercept = c(1.5, 2.5, 4.5, -0.5, -1.5, 5.5, -3.5, 7.5), size = 1) +
+  geom_point(aes(colour = avg_log2FC), shape = 15) +
+  scale_size_area(max_size = 12) +
+  geom_point(shape = 0, colour = "black") +  # border around each tile
+  scale_color_gradientn(colours = c("#1d8104", "white", "magenta")) +
+  theme_bw() +
+  ylim(-5, 9) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank()
+  ) +
+  labs(
+    x = "Cluster",
+    y = "Comparison & Direction",
+    size = "# of DE genes",
+    colour = "Average log2FC"
+  )
+
+print(naive_wp)
+```
+
+Save all genes and information used in the waffle plot to an excel spreadsheet
+```{r}
+# Function to extract DE genes for a given comparison
+extract_significant_genes <- function(de_list, comparison_label) {
+  bind_rows(lapply(names(de_list), function(cluster_name) {
+    df <- de_list[[cluster_name]]
+    if (is.null(df) || nrow(df) == 0) return(NULL)
+    
+    df %>%
+      rownames_to_column("gene") %>%
+      mutate(
+        comparison = comparison_label,
+        # Extract numeric cluster only (e.g., from "acute_cluster_3" to "3")
+        cluster = as.numeric(gsub(".*_(\\d+)$", "\\1", cluster_name)),
+        direction = ifelse(avg_log2FC > 0, "up", "down")
+      ) %>%
+      select(comparison, cluster, gene, direction, avg_log2FC, p_val, p_val_adj)
+  }))
+}
+
+# Combine all into one data frame
+waffle_genes_df <- bind_rows(
+  extract_significant_genes(filtered_results_a6, "a6"),
+  extract_significant_genes(filtered_results_a15, "a15"),
+  extract_significant_genes(filtered_results_c6, "c6"),
+  extract_significant_genes(filtered_results_c15, "c15")
+)
+
+# Optional: Sort by comparison, cluster, direction, and effect size
+waffle_genes_df <- waffle_genes_df %>%
+  arrange(comparison, cluster, direction, desc(abs(avg_log2FC)))
+
+# Save to Excel
+setwd('C:/Users/NLab/Documents/Michelle_Radov/RNA_Project/Cell_Data')
+write.xlsx(waffle_genes_df, file = "DE_genes_vs_naive.xlsx", row.names = FALSE)
+
+```

@@ -1,0 +1,111 @@
+This code creates signature dot plots for Tcell.data, in vivo only Tcell data, acute_vivo_Tcell.data, and chronic_vivo_Tcell.data
+
+Load packages.
+```{r message=FALSE}
+library(Seurat)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(ggdendro)
+library(patchwork)
+```
+
+Load data.
+```{r}
+Tcell.data <- readRDS('data/Tcell.data.rds')
+Tcell.data@assays$RNA <- NormalizeData(Tcell.data@assays$RNA)
+```
+
+Make a function that will produce signature dot plots
+
+```{r}
+generate_sig_dotplot <- function(markers, seurat_obj, obj_name)
+{
+  Idents(seurat_obj) <- "seurat_clusters"
+  DefaultAssay(seurat_obj) <- "RNA"
+  
+  sig_dotplot <- DotPlot(seurat_obj, scale = FALSE, features = markers, cols = "RdBu") + coord_flip()
+  name_string <- paste0(obj_name, "_sig_dotplot")
+  assign(name_string, sig_dotplot, envir = .GlobalEnv)
+  
+  sig_dotplot_data <- sig_dotplot$data
+  colnames(sig_dotplot_data) <- c("Ave.Exp", "Pct.Exp", "Gene", "ClustID", "Ave.Exp.Scaled")
+  
+  # Prepare scaled avg expression as matrix
+  temp_dp_data1 <- sig_dotplot_data[, -c(1, 2)]  # remove Ave.Exp and Pct.Exp columns
+  temp_dp_data1 <- tidyr::pivot_wider(temp_dp_data1, names_from = ClustID, values_from = Ave.Exp.Scaled)
+  rownames_temp_dp_data1 <- temp_dp_data1$Gene
+  temp_dp_data1 <- temp_dp_data1[, -1]  # remove Gene column
+  rownames(temp_dp_data1) <- rownames_temp_dp_data1
+  mat1 <- as.matrix(temp_dp_data1)
+  
+  # Prepare pct expression as matrix
+  temp_dp_data2 <- sig_dotplot_data[, -c(1, 5)]  # remove Ave.Exp and Ave.Exp.Scaled columns
+  temp_dp_data2 <- tidyr::pivot_wider(temp_dp_data2, names_from = ClustID, values_from = Pct.Exp)
+  rownames_temp_dp_data2 <- temp_dp_data2$Gene
+  temp_dp_data2 <- temp_dp_data2[, -1]  # remove Gene column
+  rownames(temp_dp_data2) <- rownames_temp_dp_data2
+  mat2 <- as.matrix(temp_dp_data2)
+  
+  # Multiply matrices element-wise
+  conj_mat <- mat1 * mat2
+  
+  # Perform clustering
+  clust_rows <- hclust(dist(conj_mat))
+  clust_cols <- hclust(dist(t(conj_mat)))
+  
+  # Reorder factors in the data
+  sig_dotplot_data$Gene <- factor(sig_dotplot_data$Gene, levels = clust_rows$labels[clust_rows$order])
+  sig_dotplot_data$ClustID <- factor(sig_dotplot_data$ClustID, levels = clust_cols$labels[clust_cols$order])
+  
+    # Generate dendrograms for both dimensions
+  ggdendro_plot1 <- ggdendrogram(clust_rows, labels = FALSE) + coord_flip() + 
+                theme(axis.text.x = element_text(size = 0)) +
+                theme(axis.text.y = element_text(size = 0))
+  ggdendro_plot2 <- ggdendrogram(clust_cols, labels = FALSE) + 
+                theme(axis.text.x = element_text(size = 0)) +
+                theme(axis.text.y = element_text(size = 0))
+  print(ggdendro_plot1)
+  print(ggdendro_plot2)
+  
+  # Plot with ggplot
+  sig_dp_graph <- ggplot(sig_dotplot_data, aes(x = ClustID, y = Gene, size = Pct.Exp)) + 
+                  geom_point(aes(colour = Ave.Exp.Scaled), shape = 16) +
+                  geom_point(shape = 1, colour = "white") +
+                  scale_color_gradientn(colours = c("#1bff94", "#1b27ff")) +
+                  theme_grey() +
+                  theme(legend.position = 'left',
+                  panel.grid.major = element_line(color = "darkgrey"),
+                  panel.grid.minor = element_line(color = "darkgrey"))
+  
+  print(sig_dp_graph)
+  assign(paste0(obj_name, "_sig_dp_graph"), sig_dp_graph, envir = .GlobalEnv)
+  
+  data_name_string <- name_string <- paste0(obj_name, "_sig_dotplot_data")
+  assign(data_name_string, sig_dotplot_data, envir = .GlobalEnv)
+}
+```
+
+Set the markers to be used
+
+```{r}
+All_Markers <- c( "Nkg7", "Icos", "Irf4", "Tigit", "Ifng", "Tnf", "Gzmb", "Prf1",
+                  "Ctla4", "Il2ra", "Tnfrsf4", "Pdcd1", "Cd28", "Ccr7", "Sell", "Tcf7", "Lef1", "Cd27",
+                  "Tbx21", "Prdm1", "Cd69", "Zeb1", "Cxcr3", "Ccr5", "Gata3", "Tet3",
+                  "Il21", "Bcl6", "Cxcr5", "Eomes", "Myc", "Cd44", "Klf2", "Nr4a1", "Nfatc1", "Izumo1r",
+                  "Pou2f2", "Yy1", "Arntl", "Smad3", "Ifngr1", "Fasl", "Tox", "Slamf6", "Cux1", "Nfkb1", 
+                  "Jun", "Junb", "Klf6", "Entpd1", "Lag3", "Havcr2",
+                  "Il7r", "Cd5", "Cblb", "Zap70", "Cbl", "Inpp5d", "Vsir", "Nt5e", "Cd274"
+                 )
+```
+
+Make the signature dot plot for Tcell.data
+```{r}
+generate_sig_dotplot(All_Markers, Tcell.data, "Tcell") 
+```
+
+Make the signature dot plot for vivo_Tcell.data
+```{r}
+vivo_Tcell.data <- subset(Tcell.data, subset = location == "vivo")
+generate_sig_dotplot(All_Markers, vivo_Tcell.data, "vivo") 
+```
