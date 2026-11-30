@@ -10,9 +10,9 @@ library(ggplot2)
 library(ggpubr)
 ```
 
-Load data [object is kept in the directory]
+Load data.
 ```{r}
-Tcell.data <- readRDS('Tcell.data.rds')
+Tcell.data <- readRDS('data/Tcell.data.rds')
 ```
 
 Refined Feature plot function:
